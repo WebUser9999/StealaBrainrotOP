@@ -1,0 +1,127 @@
+--// ChaoGigante Seguro Sem Reset
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Variáveis
+local chao = nil
+local crescimentoAtivo = false
+local velocidade = 1
+local largura = 1000
+local comprimento = 1000
+local alturaInicial = 5
+local alturaMaxima = 500
+
+-- Velocidade para segurar jogador
+local bv = nil
+
+-- GUI
+local function criarGUI()
+    if PlayerGui:FindFirstChild("ChaoGiganteGUI") then return end
+
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "ChaoGiganteGUI"
+    ScreenGui.ResetOnSpawn = false
+    ScreenGui.Parent = PlayerGui
+
+    local Frame = Instance.new("Frame")
+    Frame.Size = UDim2.new(0, 220, 0, 160)
+    Frame.Position = UDim2.new(0, 20, 0, 20)
+    Frame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    Frame.BorderSizePixel = 2
+    Frame.Parent = ScreenGui
+
+    local UIListLayout = Instance.new("UIListLayout")
+    UIListLayout.Padding = UDim.new(0, 10)
+    UIListLayout.FillDirection = Enum.FillDirection.Vertical
+    UIListLayout.Parent = Frame
+
+    local function criarBotao(nome)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, 0, 0, 40)
+        btn.Text = nome
+        btn.BackgroundColor3 = Color3.fromRGB(100, 100, 255)
+        btn.TextColor3 = Color3.new(1, 1, 1)
+        btn.Parent = Frame
+        return btn
+    end
+
+    local btnAtivar = criarBotao("Ativar Chão")
+    local btnParar = criarBotao("Parar Crescimento")
+    local btnCancelar = criarBotao("Cancelar Chão")
+
+    btnAtivar.MouseButton1Click:Connect(criarChao)
+    btnParar.MouseButton1Click:Connect(function() crescimentoAtivo = false end)
+    btnCancelar.MouseButton1Click:Connect(function()
+        if chao then chao:Destroy() end
+        chao = nil
+        crescimentoAtivo = false
+        if bv then bv:Destroy() bv = nil end
+    end)
+end
+
+-- Criar chão
+function criarChao()
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    local pos = char.HumanoidRootPart.Position
+
+    if chao then chao:Destroy() end
+
+    -- Chão visível e colidível
+    chao = Instance.new("Part")
+    chao.Size = Vector3.new(largura, alturaInicial, comprimento)
+    chao.Position = Vector3.new(pos.X, pos.Y - alturaInicial/2, pos.Z)
+    chao.Anchored = true
+    chao.CanCollide = true
+    chao.Transparency = 0
+    chao.BrickColor = BrickColor.new("Bright yellow")
+    chao.Parent = Workspace
+
+    -- Criar BodyVelocity para empurrar jogador suavemente
+    if bv then bv:Destroy() end
+    bv = Instance.new("BodyVelocity")
+    bv.MaxForce = Vector3.new(0, math.huge, 0)
+    bv.Velocity = Vector3.new(0,0,0)
+    bv.P = 10000
+    bv.D = 1000
+    bv.Parent = char.HumanoidRootPart
+
+    crescimentoAtivo = true
+end
+
+-- Crescimento contínuo e empurrar jogador suavemente
+RunService.Heartbeat:Connect(function()
+    local char = LocalPlayer.Character
+    if crescimentoAtivo and chao then
+        local novaAltura = math.min(chao.Size.Y + velocidade, alturaMaxima)
+        local posX = chao.Position.X
+        local posZ = chao.Position.Z
+        local posY = chao.Position.Y + (novaAltura - chao.Size.Y)/2
+
+        chao.Size = Vector3.new(largura, novaAltura, comprimento)
+        chao.Position = Vector3.new(posX, posY, posZ)
+
+        -- Empurrar jogador suavemente se estiver abaixo do topo do chão
+        if char and char:FindFirstChild("HumanoidRootPart") and bv then
+            local hrp = char.HumanoidRootPart
+            local alvoY = chao.Position.Y + chao.Size.Y/2 + 3
+            local diff = alvoY - hrp.Position.Y
+            bv.Velocity = Vector3.new(0, math.max(diff * 2,0),0)
+        end
+    end
+end)
+
+-- Reconectar GUI após respawn
+LocalPlayer.CharacterAdded:Connect(function()
+    criarGUI()
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") and bv then
+        bv.Parent = char.HumanoidRootPart
+    end
+end)
+
+criarGUI()
